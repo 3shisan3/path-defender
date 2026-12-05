@@ -2,90 +2,79 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>铺路守城 — 施工中</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-    }
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-    body {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 70%);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      line-height: 1.6;
-    }
-    .card {
-      width: 100%;
-      max-width: 520px;
-      padding: 32px 28px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
-      text-align: center;
-    }
-    .badge {
-      display: inline-block;
-      margin-bottom: 14px;
-      padding: 4px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.06em;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 999px;
-    }
-    h1 {
-      font-size: 28px;
-      margin-bottom: 12px;
-    }
-    .desc {
-      color: #cbd5e1;
-      font-size: 15px;
-      margin-bottom: 20px;
-    }
-    .notice {
-      padding: 14px 16px;
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      color: var(--muted);
-      font-size: 13px;
-      text-align: left;
-    }
-    .meta {
-      margin-top: 20px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>铺路守城 — 拖拽地块绕路防塔</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main class="card">
-    <span class="badge">P0 准备中</span>
-    <h1>铺路守城 施工中</h1>
-    <p class="desc">拖拽地块为敌人铺出更长的进攻路线，再用炮塔沿途拦截，漏过终点扣血，守住一波波进攻。</p>
-    <div class="notice">
-      当前页面为项目初始化占位页，用于验证仓库与 GitHub Pages 部署链路；后续将在 <strong>P0 可玩骨架</strong> 阶段被真实游戏页面与入口逻辑替换。
+  <div class="app">
+    <header class="hud">
+      <div class="hud-top">
+        <div class="title-group">
+          <h1>铺路守城</h1>
+          <span class="phase-tag">P0 骨架</span>
+        </div>
+        <div class="hud-actions">
+          <button id="btnSpeed" class="btn-small" type="button" title="切换倍速">1×</button>
+          <button id="btnRestart" class="btn-small" type="button">重开</button>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="stat-label">波次</span>
+          <span id="hudWave" class="stat-value">1/3</span>
+        </div>
+        <div class="stat stat-hp">
+          <span class="stat-label">城门血量</span>
+          <span id="hudHp" class="stat-value">5</span>
+        </div>
+        <div class="stat stat-gold">
+          <span class="stat-label">金币</span>
+          <span id="hudGold" class="stat-value">90</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">分数</span>
+          <span id="score" class="stat-value">0</span>
+        </div>
+        <div class="stat stat-path">
+          <span class="stat-label">路线</span>
+          <span id="hudPathLen" class="stat-value">9格</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="toast" class="toast" data-tone="info" role="status" aria-live="polite">
+      拖拽下方地块到网格拉长敌人路线，点击「开始波次」迎战
     </div>
-    <p class="meta">项目 ID：path-defender · 技术栈：原生 ES Modules + Canvas 2D（无构建依赖，静态直出 Pages） · 初始化日期：2026-12-05</p>
-  </main>
+
+    <main id="boardStage" class="board-stage">
+      <canvas id="board" aria-label="铺路守城战场网格"></canvas>
+
+      <div id="resultOverlay" class="overlay" hidden>
+        <div class="overlay-card">
+          <span id="resultBadge" class="overlay-badge">战斗结束</span>
+          <h2 id="resultTitle">城门失守</h2>
+          <p id="resultSummary">得分 0</p>
+          <button id="btnOverlayRestart" class="btn-primary btn-overlay" type="button">再来一局</button>
+        </div>
+      </div>
+    </main>
+
+    <section class="tray" aria-label="建造地块与波次控制">
+      <button id="toolWall" class="tile-card is-selected" type="button" data-tool="wall">
+        <span class="tile-title"><span class="tile-swatch swatch-wall"></span>绕路块</span>
+        <span class="tile-sub">10 金 · 拖拽拉长路</span>
+      </button>
+      <button id="toolTower" class="tile-card" type="button" data-tool="tower">
+        <span class="tile-title"><span class="tile-swatch swatch-tower"></span>哨戒塔</span>
+        <span class="tile-sub">25 金 · 自动拦截</span>
+      </button>
+      <button id="btnWave" class="btn-primary" type="button">开始第 1 波</button>
+    </section>
+  </div>
+
+  <div id="dragGhost" class="drag-ghost" hidden></div>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
