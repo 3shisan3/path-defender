@@ -1,5 +1,5 @@
 import { SoundManager } from "./audio.js";
-import { COSTS } from "./config.js";
+import { APP_VERSION, COSTS } from "./config.js";
 import { PathDefenderGame } from "./game.js";
 import { InputController } from "./input.js";
 import { LEVELS } from "./levels.js";
@@ -11,6 +11,8 @@ const boardStage = document.getElementById("boardStage");
 const dragGhost = document.getElementById("dragGhost");
 
 const elLevelBadge = document.getElementById("levelBadge");
+const elAppVersion = document.getElementById("appVersion");
+const elStartVersion = document.getElementById("startVersion");
 const elWave = document.getElementById("hudWave");
 const elHp = document.getElementById("hudHp");
 const elGold = document.getElementById("hudGold");
@@ -59,6 +61,11 @@ const storage = new ProgressStorage(LEVELS.length);
 const audio = new SoundManager(storage.isMuted());
 const game = new PathDefenderGame({ storage, audio });
 const renderer = new BoardRenderer(canvas);
+
+const versionLabel = `v${APP_VERSION}`;
+document.documentElement.dataset.version = APP_VERSION;
+if (elAppVersion) elAppVersion.textContent = versionLabel;
+if (elStartVersion) elStartVersion.textContent = versionLabel;
 
 let lastHudKey = "";
 let lastLevelGridKey = "";

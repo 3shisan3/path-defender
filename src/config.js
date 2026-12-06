@@ -1,3 +1,5 @@
+export const APP_VERSION = "1.0.0";
+
 export const GRID_COLS = 7;
 export const GRID_ROWS = 9;
 

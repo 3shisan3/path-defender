@@ -76,7 +76,7 @@ body {
 .title-group {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
   flex: 0 1 auto;
 }
@@ -86,6 +86,14 @@ body {
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  line-height: 1.15;
+}
+
+.title-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .phase-tag {
@@ -97,6 +105,33 @@ body {
   padding: 2px 7px;
   white-space: nowrap;
   flex-shrink: 0;
+  line-height: 1.15;
+}
+
+.version-tag {
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.15;
+}
+
+.version-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.32);
 }
 
 .hud-actions {
@@ -732,6 +767,21 @@ body {
   display: none;
 }
 
+/* Compact title stack on mobile widths so 44px action buttons never overflow */
+@media (max-width: 440px) {
+  .title-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .phase-tag,
+  .version-tag {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+}
+
 /* Very narrow phones (e.g. 320-360px wide) */
 @media (max-width: 360px) {
   .title-group h1 {
@@ -774,6 +824,18 @@ body {
     grid-row: 1;
     padding: 6px 8px;
     gap: 5px;
+  }
+
+  .hud .title-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .hud .phase-tag,
+  .hud .version-tag {
+    font-size: 10px;
+    padding: 1px 5px;
   }
 
   .hud-stats {
