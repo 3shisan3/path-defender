@@ -1,9 +1,8 @@
 import {
   COLORS,
-  GOAL_CELL,
   GRID_COLS,
   GRID_ROWS,
-  START_CELL,
+  TILE_ROCK,
   TILE_TOWER,
   TILE_WALL,
   TOWER_SPEC,
@@ -59,6 +58,14 @@ export class BoardRenderer {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
+    // Subtle screen shake on gate hit
+    if (game.shakeTime > 0) {
+      const mag = Math.min(4, game.shakeTime * 18);
+      const ox = (Math.random() - 0.5) * mag * 2;
+      const oy = (Math.random() - 0.5) * mag * 2;
+      ctx.translate(ox, oy);
+    }
+
     // Clear background
     ctx.fillStyle = COLORS.bg;
     ctx.fillRect(0, 0, this.boardW, this.boardH);
@@ -75,19 +82,35 @@ export class BoardRenderer {
     }
 
     // 2. Draw Start and Goal cells
-    this.drawSpecialCell(ctx, START_CELL.col, START_CELL.row, COLORS.start, COLORS.startGlow, "刷怪");
-    this.drawSpecialCell(ctx, GOAL_CELL.col, GOAL_CELL.row, COLORS.goal, COLORS.goalGlow, "城门");
+    this.drawSpecialCell(
+      ctx,
+      game.startCell.col,
+      game.startCell.row,
+      COLORS.start,
+      COLORS.startGlow,
+      "刷怪"
+    );
+    this.drawSpecialCell(
+      ctx,
+      game.goalCell.col,
+      game.goalCell.row,
+      COLORS.goal,
+      COLORS.goalGlow,
+      "城门"
+    );
 
     // 3. Draw current enemy path
     if (game.path && game.path.length > 1) {
       this.drawPath(ctx, game.path, COLORS.pathLine, 3.5, game.elapsed * 22);
     }
 
-    // 4. Draw walls & towers
+    // 4. Draw rocks, walls & towers
     for (let r = 0; r < GRID_ROWS; r++) {
       for (let c = 0; c < GRID_COLS; c++) {
         const tile = game.grid[r][c];
-        if (tile === TILE_WALL || tile === TILE_TOWER) {
+        if (tile === TILE_ROCK) {
+          this.drawRockTile(ctx, c, r);
+        } else if (tile === TILE_WALL || tile === TILE_TOWER) {
           this.drawWallTile(ctx, c, r, tile === TILE_TOWER);
         }
       }
@@ -97,8 +120,8 @@ export class BoardRenderer {
       this.drawTower(ctx, tower);
     }
 
-    // 5. Draw hover / drag preview
-    if (interaction.preview && interaction.hoverCell) {
+    // 5. Draw hover / drag preview (only during active play)
+    if (game.isPlaying && interaction.preview && interaction.hoverCell) {
       const { col, row } = interaction.hoverCell;
       const { valid, path } = interaction.preview;
       const type = interaction.activeTool;
@@ -107,7 +130,6 @@ export class BoardRenderer {
         this.drawPath(ctx, path, COLORS.pathPreviewOk, 3, -game.elapsed * 30);
       }
 
-      // Range ring for tower preview
       if (type === "tower") {
         const cx = (col + 0.5) * cs;
         const cy = (row + 0.5) * cs;
@@ -123,7 +145,6 @@ export class BoardRenderer {
         ctx.restore();
       }
 
-      // Cell overlay
       ctx.fillStyle = valid ? COLORS.validPreview : COLORS.invalidPreview;
       ctx.fillRect(col * cs + 2, row * cs + 2, cs - 4, cs - 4);
       ctx.strokeStyle = valid ? "#4ade80" : "#f87171";
@@ -155,6 +176,22 @@ export class BoardRenderer {
       ctx.beginPath();
       ctx.arc(p.x * cs, p.y * cs, p.radius, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // 9. Draw floating feedback texts
+    for (const ft of game.floatingTexts) {
+      const alpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `700 ${Math.max(11, Math.floor(cs * 0.25))}px -apple-system, "Microsoft YaHei", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.strokeStyle = "rgba(8, 15, 29, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, ft.x * cs, ft.y * cs);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x * cs, ft.y * cs);
       ctx.restore();
     }
 
@@ -200,6 +237,41 @@ export class BoardRenderer {
     ctx.restore();
   }
 
+  drawRockTile(ctx, col, row) {
+    const cs = this.cellSize;
+    const pad = Math.max(3, Math.floor(cs * 0.08));
+    const x = col * cs + pad;
+    const y = row * cs + pad;
+    const w = cs - pad * 2;
+    const h = cs - pad * 2;
+
+    ctx.save();
+    ctx.fillStyle = COLORS.rockFill;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.2, y);
+    ctx.lineTo(x + w * 0.85, y + h * 0.08);
+    ctx.lineTo(x + w, y + h * 0.72);
+    ctx.lineTo(x + w * 0.76, y + h);
+    ctx.lineTo(x + w * 0.14, y + h * 0.92);
+    ctx.lineTo(x, y + h * 0.32);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = COLORS.rockTop;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.24, y + h * 0.12);
+    ctx.lineTo(x + w * 0.76, y + h * 0.18);
+    ctx.lineTo(x + w * 0.65, y + h * 0.5);
+    ctx.lineTo(x + w * 0.18, y + h * 0.45);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = COLORS.rockStroke;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   drawWallTile(ctx, col, row, isTowerBase) {
     const cs = this.cellSize;
     const pad = Math.max(3, Math.floor(cs * 0.08));
@@ -228,7 +300,6 @@ export class BoardRenderer {
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Turret base circle
     ctx.fillStyle = "#0ea5e9";
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -237,13 +308,11 @@ export class BoardRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Rotating barrel
     ctx.rotate(tower.angle);
     const recoilOffset = tower.recoil * cs * 0.08;
     ctx.fillStyle = COLORS.towerBarrel;
     ctx.fillRect(-recoilOffset, -cs * 0.065, cs * 0.32, cs * 0.13);
 
-    // Core dot
     ctx.fillStyle = "#0369a1";
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.42, 0, Math.PI * 2);
@@ -256,20 +325,53 @@ export class BoardRenderer {
     const cs = this.cellSize;
     const cx = enemy.x * cs;
     const cy = enemy.y * cs;
-    const r = cs * 0.24;
+    const r = cs * (enemy.radiusScale || 0.24);
+    const fill = enemy.hitFlash > 0 ? "#ffffff" : enemy.color;
 
     ctx.save();
-    ctx.fillStyle = enemy.hitFlash > 0 ? "#ffffff" : enemy.color;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = fill;
     ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.lineWidth = 1.6;
+
+    if (enemy.shape === "diamond") {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 1.15);
+      ctx.lineTo(cx + r * 1.05, cy);
+      ctx.lineTo(cx, cy + r * 1.15);
+      ctx.lineTo(cx - r * 1.05, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (enemy.shape === "hex" || enemy.shape === "boss") {
+      const sides = enemy.shape === "boss" ? 8 : 6;
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const a = (Math.PI * 2 * i) / sides - Math.PI / 2;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner armor emblem
+      ctx.strokeStyle = enemy.shape === "boss" ? "#fef08a" : "#e9d5ff";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // HP bar
-    const bw = cs * 0.58;
-    const bh = 4;
+    const bw = cs * (enemy.shape === "boss" ? 0.78 : 0.58);
+    const bh = enemy.shape === "boss" ? 5 : 4;
     const bx = cx - bw / 2;
     const by = cy - r - 8;
     const ratio = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
