@@ -1,13 +1,13 @@
 {
   "id": "path-defender",
   "name": "铺路守城",
-  "phase": "P2",
-  "milestone": "P1 完整循环完成（开始/暂停/结算状态机+4关难度曲线+最高分与进度持久化+Web Audio合成音效与静音，线上200）",
+  "phase": "P3",
+  "milestone": "P2 打磨与移动端完成（竖屏/横屏双布局+全按钮≥44×44与安全区+触控防遮挡偏移+A*缓存优化+新手三步视觉指引，本地与线上200/0报错验收全过）",
   "repo": "https://github.com/3shisan3/path-defender",
   "url": "https://3shisan3.github.io/path-defender/",
   "deploy_status": "ok",
-  "next_step": "P2 打磨与移动端：优化竖屏/横屏触控与≥44px按钮安全区、边界与性能打磨、新手视觉指引与动效",
+  "next_step": "P3 发布与推广：补全正式版 README/版本号/宣传素材，完成 GitHub Pages 最终回归验收并将状态归档为 done",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-06T12:51:10+08:00"
+  "updated_at": "2026-12-06T21:53:00+08:00"
 }
