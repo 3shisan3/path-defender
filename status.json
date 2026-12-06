@@ -1,13 +1,14 @@
 {
   "id": "path-defender",
   "name": "铺路守城",
-  "phase": "P3",
-  "milestone": "P2 打磨与移动端完成（竖屏/横屏双布局+全按钮≥44×44与安全区+触控防遮挡偏移+A*缓存优化+新手三步视觉指引，本地与线上200/0报错验收全过）",
+  "version": "1.0.0",
+  "phase": "done",
+  "milestone": "P3 发布与推广全部完成（v1.0.0 正式版 README/页面版本号对齐/4 张实机宣传截图与一句话卖点/MIT 许可清单/GitHub Pages 200 桌面端与 390×844+844×390 移动端最终回归 0 报错全过），已归档 live",
   "repo": "https://github.com/3shisan3/path-defender",
   "url": "https://3shisan3.github.io/path-defender/",
   "deploy_status": "ok",
-  "next_step": "P3 发布与推广：补全正式版 README/版本号/宣传素材，完成 GitHub Pages 最终回归验收并将状态归档为 done",
+  "next_step": "已完成 P3 发布与归档（v1.0.0），待发布前复核或按需后续迭代",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-06T21:53:00+08:00"
+  "updated_at": "2026-12-07T00:48:00+08:00"
 }
