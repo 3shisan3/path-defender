@@ -1,13 +1,13 @@
 {
   "id": "path-defender",
   "name": "铺路守城",
-  "phase": "P1",
-  "milestone": "P0 可玩骨架完成（拖拽铺路+A*重算+炮塔拦截+漏怪扣血+重开，线上200）",
+  "phase": "P2",
+  "milestone": "P1 完整循环完成（开始/暂停/结算状态机+4关难度曲线+最高分与进度持久化+Web Audio合成音效与静音，线上200）",
   "repo": "https://github.com/3shisan3/path-defender",
   "url": "https://3shisan3.github.io/path-defender/",
   "deploy_status": "ok",
-  "next_step": "P1 完整循环：补全开始/结算流程、关卡进度与最高分持久化、基础音效与静音",
+  "next_step": "P2 打磨与移动端：优化竖屏/横屏触控与≥44px按钮安全区、边界与性能打磨、新手视觉指引与动效",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-05T21:46:40+08:00"
+  "updated_at": "2026-12-06T12:51:10+08:00"
 }
