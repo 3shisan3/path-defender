@@ -1,5 +1,6 @@
 import { GRID_COLS, GRID_ROWS, TILE_EMPTY } from "./config.js";
 
+const GRID_SIZE = GRID_COLS * GRID_ROWS;
 const DIRS = [
   { dc: 0, dr: 1 },
   { dc: 1, dr: 0 },
@@ -7,12 +8,20 @@ const DIRS = [
   { dc: 0, dr: -1 },
 ];
 
+// Reusable scratch buffers to avoid per-call TypedArray GC churn
+const inOpen = new Uint8Array(GRID_SIZE);
+const closed = new Uint8Array(GRID_SIZE);
+const gScore = new Int32Array(GRID_SIZE);
+const fScore = new Int32Array(GRID_SIZE);
+const cameFrom = new Int32Array(GRID_SIZE);
+const openList = new Int32Array(GRID_SIZE);
+
 function keyOf(col, row) {
   return row * GRID_COLS + col;
 }
 
-function heuristic(a, b) {
-  return Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
+function heuristic(colA, rowA, colB, rowB) {
+  return Math.abs(colA - colB) + Math.abs(rowA - rowB);
 }
 
 export function inBounds(col, row) {
@@ -24,6 +33,10 @@ export function inBounds(col, row) {
  * Returns an array of { col, row } from start to goal inclusive, or null if unreachable.
  */
 export function findPath(grid, start, goal, extraBlocked = null) {
+  if (!start || !goal || !inBounds(start.col, start.row) || !inBounds(goal.col, goal.row)) {
+    return null;
+  }
+
   const startKey = keyOf(start.col, start.row);
   const goalKey = keyOf(goal.col, goal.row);
 
@@ -35,23 +48,24 @@ export function findPath(grid, start, goal, extraBlocked = null) {
     return null;
   }
 
-  const open = [startKey];
-  const inOpen = new Uint8Array(GRID_COLS * GRID_ROWS);
-  const closed = new Uint8Array(GRID_COLS * GRID_ROWS);
-  const gScore = new Int32Array(GRID_COLS * GRID_ROWS).fill(1e9);
-  const fScore = new Int32Array(GRID_COLS * GRID_ROWS).fill(1e9);
-  const cameFrom = new Int32Array(GRID_COLS * GRID_ROWS).fill(-1);
+  inOpen.fill(0);
+  closed.fill(0);
+  gScore.fill(1000000);
+  fScore.fill(1000000);
+  cameFrom.fill(-1);
 
+  let openLen = 1;
+  openList[0] = startKey;
   gScore[startKey] = 0;
-  fScore[startKey] = heuristic(start, goal);
+  fScore[startKey] = heuristic(start.col, start.row, goal.col, goal.row);
   inOpen[startKey] = 1;
 
-  while (open.length > 0) {
+  while (openLen > 0) {
     let bestIdx = 0;
-    let bestKey = open[0];
+    let bestKey = openList[0];
     let bestF = fScore[bestKey];
-    for (let i = 1; i < open.length; i++) {
-      const k = open[i];
+    for (let i = 1; i < openLen; i++) {
+      const k = openList[i];
       if (fScore[k] < bestF) {
         bestF = fScore[k];
         bestKey = k;
@@ -73,7 +87,9 @@ export function findPath(grid, start, goal, extraBlocked = null) {
       return path;
     }
 
-    open.splice(bestIdx, 1);
+    // Swap-remove from openList (order doesn't matter since we scan min fScore)
+    openLen -= 1;
+    openList[bestIdx] = openList[openLen];
     inOpen[bestKey] = 0;
     closed[bestKey] = 1;
 
@@ -98,9 +114,9 @@ export function findPath(grid, start, goal, extraBlocked = null) {
       if (tentativeG < gScore[nk]) {
         cameFrom[nk] = bestKey;
         gScore[nk] = tentativeG;
-        fScore[nk] = tentativeG + heuristic({ col: nc, row: nr }, goal);
+        fScore[nk] = tentativeG + heuristic(nc, nr, goal.col, goal.row);
         if (!inOpen[nk]) {
-          open.push(nk);
+          openList[openLen++] = nk;
           inOpen[nk] = 1;
         }
       }

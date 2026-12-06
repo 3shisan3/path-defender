@@ -1,9 +1,12 @@
-import { COSTS } from "./config.js";
+import { COSTS, TILE_TOWER } from "./config.js";
+
+const TOUCH_DRAG_OFFSET_Y = -44;
 
 /**
- * Handles drag-and-drop from tile tray to board, tap-select + tap-board,
- * audio gesture unlock, and keyboard shortcuts (1: wall, 2: tower,
- * Space: start wave / start game, P/Esc: pause, M: mute, R: restart).
+ * Handles drag-and-drop from tile tray to board (with finger-lift offset on touch),
+ * tap-select + tap-board, tower range inspection, audio gesture unlock, and
+ * keyboard shortcuts (1: wall, 2: tower, Space: primary action, P/Esc: pause,
+ * M: mute, R: restart).
  */
 export class InputController {
   constructor({ canvas, trayButtons, dragGhost, game, renderer, audio, onChange, onToggleMute }) {
@@ -19,10 +22,12 @@ export class InputController {
     this.selectedTool = "wall";
     this.draggingTool = null;
     this.dragPointerId = null;
+    this.dragPointerType = "mouse";
     this.dragMoved = false;
     this.dragStart = { x: 0, y: 0 };
     this.hoverCell = null;
     this.preview = null;
+    this.lastPreviewKey = "";
 
     this.bindEvents();
   }
@@ -44,56 +49,100 @@ export class InputController {
   clearPreview() {
     this.draggingTool = null;
     this.dragPointerId = null;
+    this.dragPointerType = "mouse";
     this.dragMoved = false;
     this.hoverCell = null;
     this.preview = null;
+    this.lastPreviewKey = "";
     this.hideGhost();
   }
 
   selectTool(tool) {
     this.selectedTool = tool;
+    this.lastPreviewKey = "";
     this.updatePreviewAtCurrentHover();
     this.onChange();
+  }
+
+  getDragTargetPoint(clientX, clientY, pointerType) {
+    const offsetY = pointerType === "touch" ? TOUCH_DRAG_OFFSET_Y : 0;
+    return { x: clientX, y: clientY + offsetY };
   }
 
   updatePreviewAt(clientX, clientY) {
     if (!this.game.isPlaying) {
       this.hoverCell = null;
       this.preview = null;
+      this.lastPreviewKey = "";
       return;
     }
     const cell = this.renderer.clientToCell(clientX, clientY);
     this.hoverCell = cell;
     if (cell && this.activeTool) {
-      this.preview = this.game.evaluatePlacement(this.activeTool, cell.col, cell.row);
+      const key = `${cell.col},${cell.row}|${this.activeTool}|${this.game.gridVersion}|${this.game.gold}|${this.game.enemies.length}`;
+      if (key !== this.lastPreviewKey) {
+        this.lastPreviewKey = key;
+        this.preview = this.game.evaluatePlacement(this.activeTool, cell.col, cell.row);
+      }
     } else {
       this.preview = null;
+      this.lastPreviewKey = "";
     }
   }
 
   updatePreviewAtCurrentHover() {
     if (this.game.isPlaying && this.hoverCell && this.activeTool) {
-      this.preview = this.game.evaluatePlacement(
-        this.activeTool,
-        this.hoverCell.col,
-        this.hoverCell.row
-      );
+      const key = `${this.hoverCell.col},${this.hoverCell.row}|${this.activeTool}|${this.game.gridVersion}|${this.game.gold}|${this.game.enemies.length}`;
+      if (key !== this.lastPreviewKey) {
+        this.lastPreviewKey = key;
+        this.preview = this.game.evaluatePlacement(
+          this.activeTool,
+          this.hoverCell.col,
+          this.hoverCell.row
+        );
+      }
     } else {
       this.preview = null;
+      this.lastPreviewKey = "";
     }
   }
 
   showGhost(tool, x, y) {
-    this.dragGhost.textContent =
+    const baseLabel =
       tool === "wall" ? `绕路块 · ${COSTS.wall}金` : `哨戒塔 · ${COSTS.tower}金`;
+    let text = baseLabel;
+    let state = "idle";
+
+    if (this.hoverCell && this.preview) {
+      if (this.preview.valid) {
+        state = "valid";
+        const curLen = this.game.path ? this.game.path.length : 0;
+        const nextLen = this.preview.path ? this.preview.path.length : curLen;
+        const delta = nextLen - curLen;
+        if (delta > 0) {
+          text = `${tool === "wall" ? "绕路块" : "哨戒塔"} · 路线 +${delta}`;
+        } else {
+          text = tool === "wall" ? "松手放置绕路块" : "松手部署哨戒塔";
+        }
+      } else {
+        state = "invalid";
+        text = this.preview.reason || "此处不可建造";
+      }
+    }
+
+    this.dragGhost.textContent = text;
     this.dragGhost.dataset.tool = tool;
-    this.dragGhost.style.left = `${x}px`;
-    this.dragGhost.style.top = `${y}px`;
+    this.dragGhost.dataset.state = state;
+    const clampedX = Math.max(64, Math.min(window.innerWidth - 64, x));
+    const clampedY = Math.max(46, Math.min(window.innerHeight - 24, y));
+    this.dragGhost.style.left = `${clampedX}px`;
+    this.dragGhost.style.top = `${clampedY}px`;
     this.dragGhost.hidden = false;
   }
 
   hideGhost() {
     this.dragGhost.hidden = true;
+    this.dragGhost.dataset.state = "idle";
   }
 
   unlockAudio() {
@@ -104,6 +153,12 @@ export class InputController {
 
   bindEvents() {
     window.addEventListener("pointerdown", () => this.unlockAudio(), { passive: true });
+    window.addEventListener("blur", () => {
+      if (this.draggingTool || this.hoverCell) {
+        this.clearPreview();
+        this.onChange();
+      }
+    });
 
     // 1. Tray buttons: drag-to-canvas and tap-to-select
     for (const btn of this.trayButtons) {
@@ -117,8 +172,10 @@ export class InputController {
         this.selectedTool = tool;
         this.draggingTool = tool;
         this.dragPointerId = e.pointerId;
+        this.dragPointerType = e.pointerType || "mouse";
         this.dragMoved = false;
         this.dragStart = { x: e.clientX, y: e.clientY };
+        this.lastPreviewKey = "";
         this.onChange();
       });
     }
@@ -139,8 +196,13 @@ export class InputController {
           this.dragMoved = true;
         }
         if (this.dragMoved) {
-          this.showGhost(this.draggingTool, e.clientX, e.clientY);
-          this.updatePreviewAt(e.clientX, e.clientY);
+          const target = this.getDragTargetPoint(
+            e.clientX,
+            e.clientY,
+            this.dragPointerType
+          );
+          this.updatePreviewAt(target.x, target.y);
+          this.showGhost(this.draggingTool, target.x, target.y);
           this.onChange();
         }
       }
@@ -150,18 +212,22 @@ export class InputController {
       if (!this.draggingTool || e.pointerId !== this.dragPointerId) return;
       const tool = this.draggingTool;
       const wasDragged = this.dragMoved;
+      const pointerType = this.dragPointerType;
       this.draggingTool = null;
       this.dragPointerId = null;
+      this.dragPointerType = "mouse";
       this.dragMoved = false;
       this.hideGhost();
 
-      if (wasDragged && this.game.isPlaying) {
-        const cell = this.renderer.clientToCell(e.clientX, e.clientY);
+      if (wasDragged && this.game.isPlaying && e.type !== "pointercancel") {
+        const target = this.getDragTargetPoint(e.clientX, e.clientY, pointerType);
+        const cell = this.renderer.clientToCell(target.x, target.y);
         if (cell) {
           this.game.placeTile(tool, cell.col, cell.row);
         }
         this.hoverCell = null;
         this.preview = null;
+        this.lastPreviewKey = "";
       }
       this.onChange();
     };
@@ -182,6 +248,7 @@ export class InputController {
       if (this.draggingTool) return;
       this.hoverCell = null;
       this.preview = null;
+      this.lastPreviewKey = "";
       this.onChange();
     });
 
@@ -192,13 +259,40 @@ export class InputController {
       e.preventDefault();
       const cell = this.renderer.clientToCell(e.clientX, e.clientY);
       if (!cell || !this.selectedTool) return;
-      this.game.placeTile(this.selectedTool, cell.col, cell.row);
-      this.updatePreviewAt(e.clientX, e.clientY);
+
+      // Tap existing tower to inspect its firing range cleanly
+      if (this.game.grid[cell.row][cell.col] === TILE_TOWER) {
+        const inspected = this.game.inspectTowerAt(cell.col, cell.row);
+        if (inspected) {
+          this.game.playSound("uiClick");
+          this.game.setToast(
+            `哨戒塔 · 射程 ${inspected.range.toFixed(1)} 格 · 伤害 ${inspected.damage}`,
+            "info",
+            2.2
+          );
+        }
+        this.onChange();
+        return;
+      }
+
+      const placed = this.game.placeTile(this.selectedTool, cell.col, cell.row);
+      this.lastPreviewKey = "";
+      if (placed && this.game.getGuideState()?.step === "tower" && this.selectedTool === "wall") {
+        // Gently auto-switch selection to tower during onboarding step 2 for 1-tap flow
+        this.selectedTool = "tower";
+      }
+      if (e.pointerType === "mouse") {
+        this.updatePreviewAt(e.clientX, e.clientY);
+      } else {
+        this.hoverCell = null;
+        this.preview = null;
+      }
       this.onChange();
     });
 
     // 4. Keyboard shortcuts
     window.addEventListener("keydown", (e) => {
+      if (e.repeat) return;
       this.unlockAudio();
       if (e.key === "1" && this.game.isPlaying) {
         this.selectTool("wall");
@@ -212,6 +306,21 @@ export class InputController {
           this.onChange();
         } else if (this.game.status === "prep") {
           this.game.startNextWave();
+          this.onChange();
+        } else if (this.game.status === "paused") {
+          this.game.togglePause();
+          this.onChange();
+        } else if (this.game.status === "level_won") {
+          this.clearPreview();
+          this.game.advanceToNextLevel();
+          this.onChange();
+        } else if (this.game.status === "campaign_won") {
+          this.clearPreview();
+          this.game.startGame(0);
+          this.onChange();
+        } else if (this.game.status === "lost") {
+          this.clearPreview();
+          this.game.restartLevel();
           this.onChange();
         }
       } else if (e.key === "p" || e.key === "P" || e.key === "Escape") {

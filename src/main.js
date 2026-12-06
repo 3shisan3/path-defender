@@ -108,6 +108,8 @@ function toggleMute() {
 
 function syncUI() {
   const interaction = input.getInteractionState();
+  const guide = game.getGuideState();
+  const guideStep = guide ? guide.step : "";
   const pathLen = game.path ? game.path.length : 0;
   let pathText = `${pathLen}格`;
   if (
@@ -138,6 +140,7 @@ function syncUI() {
     audio.muted ? "m" : "s",
     interaction.selectedTool,
     interaction.draggingTool || "",
+    guideStep,
     game.toast.text,
     game.toast.tone,
     game.enemies.length,
@@ -174,16 +177,19 @@ function syncUI() {
   btnSpeed.classList.toggle("is-active", game.speedMultiplier > 1);
   btnRestart.disabled = game.status === "title";
 
-  // Tray cards
+  // Tray cards + non-blocking onboarding pulse
   for (const btn of trayButtons) {
     const tool = btn.dataset.tool;
     const cost = COSTS[tool] || 0;
+    const affordable = game.isPlaying && game.gold >= cost;
     btn.classList.toggle("is-selected", interaction.selectedTool === tool);
     btn.classList.toggle("is-dragging", interaction.draggingTool === tool);
-    btn.classList.toggle("is-disabled", !game.isPlaying || game.gold < cost);
+    btn.classList.toggle("is-disabled", !affordable);
+    btn.classList.toggle("is-guide-pulse", affordable && guideStep === tool);
   }
 
   // Wave action button
+  btnWave.classList.toggle("is-guide-pulse", guideStep === "wave" && game.status === "prep");
   if (game.status === "title") {
     btnWave.disabled = true;
     btnWave.textContent = "等待开局";
@@ -384,13 +390,21 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.addEventListener("resize", handleResize);
+window.addEventListener("orientationchange", () => {
+  setTimeout(handleResize, 60);
+});
+if (typeof ResizeObserver !== "undefined") {
+  const stageObserver = new ResizeObserver(() => handleResize());
+  stageObserver.observe(boardStage);
+}
+
 handleResize();
 syncUI();
 
 let lastTime = performance.now();
 
 function frame(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
   lastTime = now;
 
   game.update(dt);

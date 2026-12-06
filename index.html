@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#080f1d">
   <title>铺路守城 — 拖拽地块绕路防塔</title>
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -15,7 +16,7 @@
           <span id="levelBadge" class="phase-tag">第1关</span>
         </div>
         <div class="hud-actions">
-          <button id="btnMute" class="btn-small btn-icon" type="button" title="切换静音" aria-label="切换静音" aria-pressed="false">🔊</button>
+          <button id="btnMute" class="btn-small btn-icon" type="button" title="切换静音 (M)" aria-label="切换静音" aria-pressed="false">🔊</button>
           <button id="btnPause" class="btn-small" type="button" title="暂停/继续 (P)">暂停</button>
           <button id="btnSpeed" class="btn-small" type="button" title="切换倍速">1×</button>
           <button id="btnRestart" class="btn-small" type="button" title="重开本关 (R)">重开</button>
@@ -60,9 +61,17 @@
       <!-- Start Screen Overlay -->
       <div id="startOverlay" class="overlay overlay-start">
         <div class="overlay-card overlay-card-wide">
-          <span class="overlay-badge">P1 完整循环 · 4关守城</span>
+          <span class="overlay-badge">策略塔防 · 4 关守城</span>
           <h2>铺路守城</h2>
           <p class="overlay-desc">拖拽绕路块把敌军路线绕长，再沿途部署哨戒塔拦截，守住城门！</p>
+
+          <div class="guide-steps" aria-label="三步上手">
+            <span class="guide-pill"><strong>1</strong> 铺块绕路</span>
+            <span class="guide-arrow" aria-hidden="true">→</span>
+            <span class="guide-pill"><strong>2</strong> 沿路布塔</span>
+            <span class="guide-arrow" aria-hidden="true">→</span>
+            <span class="guide-pill"><strong>3</strong> 开始迎战</span>
+          </div>
 
           <div class="start-meta">
             <span>最高分 <strong id="startBestScore">0</strong></span>

@@ -6,6 +6,7 @@ function createDefaultState() {
     maxUnlockedLevel: 1,
     clearedLevels: [],
     muted: false,
+    tutorialDone: false,
   };
 }
 
@@ -39,8 +40,9 @@ export class ProgressStorage {
           ).sort((a, b) => a - b)
         : [];
       const muted = Boolean(parsed.muted);
+      const tutorialDone = Boolean(parsed.tutorialDone) || clearedLevels.length > 0;
 
-      return { bestScore, maxUnlockedLevel, clearedLevels, muted };
+      return { bestScore, maxUnlockedLevel, clearedLevels, muted, tutorialDone };
     } catch {
       return fallback;
     }
@@ -88,6 +90,17 @@ export class ProgressStorage {
     return this.state.muted;
   }
 
+  isTutorialDone() {
+    return Boolean(this.state.tutorialDone);
+  }
+
+  markTutorialDone() {
+    if (!this.state.tutorialDone) {
+      this.state.tutorialDone = true;
+      this.save();
+    }
+  }
+
   recordScore(score) {
     const clean = Math.max(0, Math.floor(Number(score) || 0));
     if (clean > this.state.bestScore) {
@@ -111,6 +124,11 @@ export class ProgressStorage {
     const nextUnlock = Math.min(this.totalLevels, cleanId + 1);
     if (nextUnlock > this.state.maxUnlockedLevel) {
       this.state.maxUnlockedLevel = nextUnlock;
+      changed = true;
+    }
+
+    if (!this.state.tutorialDone) {
+      this.state.tutorialDone = true;
       changed = true;
     }
 

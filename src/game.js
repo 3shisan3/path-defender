@@ -12,6 +12,10 @@ import {
 import { LEVELS, flattenWaveQueue, getLevelByIndex } from "./levels.js";
 import { findPath, inBounds } from "./pathfinding.js";
 
+const MAX_PARTICLES = 120;
+const MAX_FLOATING_TEXTS = 24;
+const MAX_MUZZLE_FLASHES = 24;
+
 let nextEntityId = 1;
 
 export class PathDefenderGame {
@@ -31,6 +35,9 @@ export class PathDefenderGame {
     this.pausedFrom = null;
     this.elapsed = 0;
     this.shakeTime = 0;
+    this.gateFlash = 0;
+    this.gridVersion = 0;
+    this.tutorialDone = this.storage ? this.storage.isTutorialDone() : false;
 
     // Start on title screen with highest unlocked level previewed (default level 1)
     const initialIdx = this.storage
@@ -103,13 +110,22 @@ export class PathDefenderGame {
     this.projectiles = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.muzzleFlashes = [];
+    this.tileAnims = new Map();
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.activeWave = null;
     this.shakeTime = 0;
+    this.gateFlash = 0;
+    this.wallsPlaced = 0;
+    this.lastPlacedWall = null;
+    this.inspectedTowerId = null;
+    this.gridVersion += 1;
     this.path = findPath(this.grid, this.startCell, this.goalCell);
     this.maxPathLen = this.path ? this.path.length : 0;
     this.bestScore = Math.max(this.bestScore, this.storage ? this.storage.getBestScore() : 0);
+    this.guideCacheKey = "";
+    this.guideCache = null;
 
     if (status === "title") {
       this.toast = {
@@ -119,11 +135,138 @@ export class PathDefenderGame {
       };
     } else {
       this.toast = {
-        text: `第 ${this.level.id} 关「${this.level.name}」：拖拽地块拉长路线，点击「开始第 1 波」迎战`,
+        text: this.getDefaultPrepToast(),
         timer: 0,
         tone: "info",
       };
     }
+  }
+
+  getDefaultPrepToast() {
+    const guide = this.getGuideState();
+    if (guide) {
+      if (guide.step === "wall") {
+        return "新手指引 ①：拖拽或点击闪光格放置「绕路块」，拉长敌军路线";
+      }
+      if (guide.step === "tower") {
+        return "新手指引 ②：选中「哨戒塔」建在绕路块或路旁进行拦截";
+      }
+      if (guide.step === "wave") {
+        return "新手指引 ③：防线已就绪！点击「开始第 1 波」迎战敌军";
+      }
+    }
+    const nextWaveNum = Math.min(this.waveIndex + 1, this.waves.length);
+    return `第 ${this.level.id} 关备战中：铺块绕路 / 部署炮塔，点击「开始第 ${nextWaveNum} 波」`;
+  }
+
+  /**
+   * Non-blocking visual onboarding state for Level 1 Wave 1 prep.
+   * Returns { step: "wall"|"tower"|"wave", targetCell, label } or null.
+   */
+  getGuideState() {
+    if (
+      this.tutorialDone ||
+      this.status !== "prep" ||
+      this.level.id !== 1 ||
+      this.waveIndex !== 0
+    ) {
+      return null;
+    }
+
+    const key = `${this.gridVersion}|${this.wallsPlaced}|${this.towers.length}|${this.gold}`;
+    if (key === this.guideCacheKey) {
+      return this.guideCache;
+    }
+    this.guideCacheKey = key;
+
+    if (this.towers.length > 0) {
+      this.guideCache = {
+        step: "wave",
+        targetCell: null,
+        label: "开始迎战",
+      };
+      return this.guideCache;
+    }
+
+    if (this.wallsPlaced === 0 && this.gold >= COSTS.wall) {
+      let targetCell = null;
+      const baseLen = this.path ? this.path.length : 0;
+      if (this.path && this.path.length > 2) {
+        const mid = Math.floor(this.path.length / 2);
+        const candidates = [];
+        for (let offset = 0; offset < this.path.length; offset++) {
+          const idx1 = mid + offset;
+          const idx2 = mid - offset;
+          if (idx1 > 1 && idx1 < this.path.length - 2) candidates.push(this.path[idx1]);
+          if (offset > 0 && idx2 > 1 && idx2 < this.path.length - 2) candidates.push(this.path[idx2]);
+        }
+        for (const c of candidates) {
+          const check = this.evaluatePlacement("wall", c.col, c.row);
+          if (check.valid && check.path && check.path.length >= baseLen) {
+            targetCell = { col: c.col, row: c.row };
+            break;
+          }
+        }
+      }
+      this.guideCache = {
+        step: "wall",
+        targetCell,
+        label: "点此/拖入绕路块",
+      };
+      return this.guideCache;
+    }
+
+    if (this.gold >= COSTS.tower) {
+      let targetCell = null;
+      if (
+        this.lastPlacedWall &&
+        inBounds(this.lastPlacedWall.col, this.lastPlacedWall.row) &&
+        this.grid[this.lastPlacedWall.row][this.lastPlacedWall.col] === TILE_WALL
+      ) {
+        targetCell = { ...this.lastPlacedWall };
+      } else if (this.path && this.path.length > 2) {
+        const mid = this.path[Math.floor(this.path.length / 2)];
+        const neighbors = [
+          { col: mid.col - 1, row: mid.row },
+          { col: mid.col + 1, row: mid.row },
+          { col: mid.col, row: mid.row },
+        ];
+        for (const n of neighbors) {
+          if (this.evaluatePlacement("tower", n.col, n.row).valid) {
+            targetCell = n;
+            break;
+          }
+        }
+      }
+      this.guideCache = {
+        step: "tower",
+        targetCell,
+        label: "点此建哨戒塔",
+      };
+      return this.guideCache;
+    }
+
+    this.guideCache = {
+      step: "wave",
+      targetCell: null,
+      label: "开始迎战",
+    };
+    return this.guideCache;
+  }
+
+  inspectTowerAt(col, row) {
+    const tower = this.towers.find((t) => t.col === col && t.row === row);
+    if (!tower) {
+      this.inspectedTowerId = null;
+      return null;
+    }
+    this.inspectedTowerId = this.inspectedTowerId === tower.id ? null : tower.id;
+    return this.inspectedTowerId ? tower : null;
+  }
+
+  getInspectedTower() {
+    if (!this.inspectedTowerId) return null;
+    return this.towers.find((t) => t.id === this.inspectedTowerId) || null;
   }
 
   selectLevel(levelIndex) {
@@ -182,6 +325,7 @@ export class PathDefenderGame {
     if (this.status === "prep" || this.status === "wave") {
       this.pausedFrom = this.status;
       this.status = "paused";
+      this.inspectedTowerId = null;
       this.playSound("uiClick");
       this.setToast("战斗已暂停，按 P / Esc 或点击「继续」恢复", "info", 0);
       return true;
@@ -200,6 +344,7 @@ export class PathDefenderGame {
     if (this.status === "wave") {
       this.pausedFrom = "wave";
       this.status = "paused";
+      this.inspectedTowerId = null;
       this.setToast("切回前台后点击「继续」恢复波次", "info", 0);
       return true;
     }
@@ -340,9 +485,14 @@ export class PathDefenderGame {
     const oldLen = this.path ? this.path.length : 0;
     const cost = COSTS[type];
     this.gold -= cost;
+    this.gridVersion += 1;
+    this.inspectedTowerId = null;
+    this.tileAnims.set(`${col},${row}`, { age: 0, duration: 0.22 });
 
     if (type === "wall") {
       this.grid[row][col] = TILE_WALL;
+      this.wallsPlaced += 1;
+      this.lastPlacedWall = { col, row };
       this.path = check.path;
       this.rerouteActiveEnemies();
       const newLen = this.path.length;
@@ -402,6 +552,16 @@ export class PathDefenderGame {
     if (this.status !== "prep") return false;
     if (this.waveIndex >= this.waves.length) return false;
 
+    if (!this.tutorialDone) {
+      this.tutorialDone = true;
+      this.guideCacheKey = "";
+      this.guideCache = null;
+      if (this.storage) {
+        this.storage.markTutorialDone();
+      }
+    }
+
+    this.inspectedTowerId = null;
     this.activeWave = this.waves[this.waveIndex];
     this.spawnQueue = flattenWaveQueue(this.activeWave);
     this.spawnTimer = 0.12;
@@ -457,17 +617,30 @@ export class PathDefenderGame {
         radius: 2 + Math.random() * 2,
       });
     }
+    if (this.particles.length > MAX_PARTICLES) {
+      this.particles.splice(0, this.particles.length - MAX_PARTICLES);
+    }
   }
 
   spawnFloatingText(x, y, text, color = "#f8fafc") {
     this.floatingTexts.push({
-      x,
-      y,
+      x: Math.max(0.7, Math.min(GRID_COLS - 0.7, x)),
+      y: Math.max(0.5, Math.min(GRID_ROWS - 0.4, y)),
       text,
       color,
       life: 0.85,
       maxLife: 0.85,
     });
+    if (this.floatingTexts.length > MAX_FLOATING_TEXTS) {
+      this.floatingTexts.shift();
+    }
+  }
+
+  spawnMuzzleFlash(x, y) {
+    this.muzzleFlashes.push({ x, y, life: 0.1, maxLife: 0.1 });
+    if (this.muzzleFlashes.length > MAX_MUZZLE_FLASHES) {
+      this.muzzleFlashes.shift();
+    }
   }
 
   update(rawDt) {
@@ -480,10 +653,39 @@ export class PathDefenderGame {
 
     if (this.toast.timer > 0) {
       this.toast.timer = Math.max(0, this.toast.timer - rawDt);
+      if (this.toast.timer === 0 && this.status === "prep") {
+        this.toast = {
+          text: this.getDefaultPrepToast(),
+          timer: 0,
+          tone: "info",
+        };
+      }
     }
 
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - rawDt);
+    }
+
+    if (this.gateFlash > 0) {
+      this.gateFlash = Math.max(0, this.gateFlash - rawDt * 2.5);
+    }
+
+    // Update tile placement pop animations
+    if (this.tileAnims.size > 0) {
+      for (const [k, anim] of this.tileAnims.entries()) {
+        anim.age += rawDt;
+        if (anim.age >= anim.duration) {
+          this.tileAnims.delete(k);
+        }
+      }
+    }
+
+    // Update muzzle flashes
+    for (let i = this.muzzleFlashes.length - 1; i >= 0; i--) {
+      this.muzzleFlashes[i].life -= dt;
+      if (this.muzzleFlashes[i].life <= 0) {
+        this.muzzleFlashes.splice(i, 1);
+      }
     }
 
     // Update particles
@@ -562,6 +764,7 @@ export class PathDefenderGame {
         this.enemies.splice(i, 1);
         this.hp = Math.max(0, this.hp - leakDamage);
         this.shakeTime = 0.22;
+        this.gateFlash = 1;
         this.playSound("leak");
         this.spawnBurst(this.goalCell.col + 0.5, this.goalCell.row + 0.5, "#ef4444", 12);
         this.spawnFloatingText(
@@ -610,10 +813,15 @@ export class PathDefenderGame {
         if (t.cooldown <= 0) {
           t.cooldown = t.fireInterval;
           t.recoil = 1;
+          const mx = t.x + Math.cos(t.angle) * 0.28;
+          const my = t.y + Math.sin(t.angle) * 0.28;
           this.playSound("shoot");
+          this.spawnMuzzleFlash(mx, my);
           this.projectiles.push({
-            x: t.x + Math.cos(t.angle) * 0.25,
-            y: t.y + Math.sin(t.angle) * 0.25,
+            x: mx,
+            y: my,
+            prevX: mx,
+            prevY: my,
             targetId: target.id,
             lastTx: target.x,
             lastTy: target.y,
@@ -624,10 +832,20 @@ export class PathDefenderGame {
       }
     }
 
-    // 4. Update projectiles
+    // 4. Update projectiles (with O(1) enemy lookup)
+    let enemyMap = null;
+    if (this.projectiles.length > 0 && this.enemies.length > 0) {
+      enemyMap = new Map();
+      for (const e of this.enemies) {
+        enemyMap.set(e.id, e);
+      }
+    }
+
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
-      const target = this.enemies.find((e) => e.id === pr.targetId);
+      pr.prevX = pr.x;
+      pr.prevY = pr.y;
+      const target = enemyMap ? enemyMap.get(pr.targetId) : null;
       const tx = target ? target.x : pr.lastTx;
       const ty = target ? target.y : pr.lastTy;
       if (target) {
@@ -641,13 +859,14 @@ export class PathDefenderGame {
       const step = pr.speed * dt;
 
       if (dist <= step + 0.12) {
-        if (target) {
+        if (target && target.hp > 0) {
           target.hp -= pr.damage;
           target.hitFlash = 0.12;
           this.spawnBurst(target.x, target.y, "#fde047", 4);
           if (target.hp <= 0) {
             const idx = this.enemies.indexOf(target);
             if (idx !== -1) this.enemies.splice(idx, 1);
+            if (enemyMap) enemyMap.delete(target.id);
             this.gold += target.goldReward;
             this.addScore(target.scoreReward);
             this.levelKills += 1;
